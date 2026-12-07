@@ -22,11 +22,14 @@ function InspectionDetailPage() {
       inspectionId={id}
       headerActions={
         <>
-          <Link to="/inspections" className={buttonVariants({ variant: "outline" })}>
+          <Link to="/inspections" className={buttonVariants({ variant: "ghost", size: "sm" })}>
             <ArrowLeft aria-hidden="true" />
-            Back to history
+            History
           </Link>
-          <Link to="/inspections/new" className={buttonVariants()}>
+          <Link
+            to="/inspections/new"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
             <Plus aria-hidden="true" />
             New inspection
           </Link>

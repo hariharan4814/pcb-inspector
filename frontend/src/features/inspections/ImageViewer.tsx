@@ -52,6 +52,7 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
   const referenceAvailable = Boolean(inspection.reference_display_image_url);
   const [mode, setMode] = useState<ViewerKind>("tested");
   const [showBoxes, setShowBoxes] = useState(true);
+  const [showLabels, setShowLabels] = useState(true);
   const [view, setView] = useState<ViewState>(FIT_VIEW);
   const [container, setContainer] = useState<Size>({ width: 0, height: 0 });
   const [loaded, setLoaded] = useState(false);
@@ -60,7 +61,8 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const dragCleanup = useRef<(() => void) | null>(null);
   const dragMoved = useRef(false);
-  const switchId = useId();
+  const boxesSwitchId = useId();
+  const labelsSwitchId = useId();
   const [focusedBox, setFocusedBox] = useState<number | null>(null);
 
   useEffect(() => {
@@ -89,16 +91,19 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
 
   useEffect(() => () => dragCleanup.current?.(), []);
 
-  const imageSize: Size =
-    inspection.width && inspection.height
-      ? { width: inspection.width, height: inspection.height }
-      : { width: 640, height: 640 };
+  const imageSize: Size = useMemo(
+    () =>
+      inspection.width && inspection.height
+        ? { width: inspection.width, height: inspection.height }
+        : { width: 640, height: 640 },
+    [inspection.width, inspection.height],
+  );
 
   const fit = fitScale(container, imageSize);
   const scale = view.scale ?? fit;
   const pan = useMemo(
     () => clampPan(container, imageSize, scale, view.pan),
-    [container, imageSize.width, imageSize.height, scale, view.pan],
+    [container, imageSize, scale, view.pan],
   );
   const stage = imageRect(container, imageSize, scale, pan);
   const pannable = stage.width > container.width + 0.5 || stage.height > container.height + 0.5;
@@ -145,6 +150,11 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && selectedId !== null) {
+      event.preventDefault();
+      onSelect(null);
+      return;
+    }
     if (event.target !== event.currentTarget) return;
     const step = 40;
     const moves: Record<string, [number, number]> = {
@@ -186,21 +196,28 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
 
   const boxesVisible =
     mode === "tested" && showBoxes && !loadError && inspection.width > 0 && inspection.height > 0;
+  const orderedDetections = useMemo(() => {
+    if (selectedId === null) return detections;
+    const unselected = detections.filter((d) => d.id !== selectedId);
+    const active = detections.find((d) => d.id === selectedId);
+    return active ? [...unselected, active] : detections;
+  }, [detections, selectedId]);
+
   const classesShown = useMemo(
     () => [...new Set(detections.map((detection) => detection.class_name))],
     [detections],
   );
-  const fontSize = 12 / scale;
+  const fontSize = 11.5 / scale;
 
   return (
     <div>
-      <div className="flex flex-col gap-3 border-b border-border px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
           {referenceAvailable ? (
             <div
               role="group"
               aria-label="Board view"
-              className="inline-flex rounded-lg border border-border bg-muted p-0.5"
+              className="inline-flex rounded-md border border-border bg-muted p-0.5"
             >
               {(["tested", "reference"] as const).map((option) => (
                 <button
@@ -209,42 +226,56 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
                   aria-pressed={mode === option}
                   onClick={() => setMode(option)}
                   className={cn(
-                    "cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                    "cursor-pointer rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors duration-150",
                     mode === option
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {option === "tested" ? "Tested board" : "Aligned reference"}
+                  {option === "tested" ? "Tested board" : "Clean reference"}
                 </button>
               ))}
             </div>
           ) : (
-            <span className="text-sm font-medium text-foreground">
-              Tested board (native orientation)
-            </span>
+            <span className="text-xs font-semibold text-foreground">Tested board</span>
           )}
 
-          {mode === "tested" && inspection.status === "completed" ? (
-            <div className="flex items-center gap-2">
-              <Switch id={switchId} checked={showBoxes} onCheckedChange={setShowBoxes} />
-              <Label htmlFor={switchId} className="text-sm font-normal text-foreground">
-                Show boxes
-              </Label>
+          {mode === "tested" && inspection.status === "completed" && detections.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <Switch id={boxesSwitchId} checked={showBoxes} onCheckedChange={setShowBoxes} />
+                <Label htmlFor={boxesSwitchId} className="text-xs font-normal text-foreground">
+                  Show boxes
+                </Label>
+              </div>
+              {showBoxes ? (
+                <div className="flex items-center gap-1.5">
+                  <Switch
+                    id={labelsSwitchId}
+                    checked={showLabels}
+                    onCheckedChange={setShowLabels}
+                  />
+                  <Label htmlFor={labelsSwitchId} className="text-xs font-normal text-foreground">
+                    Labels
+                  </Label>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <IconButton
             label="Zoom out"
+            size="sm"
+            className="size-8"
             onClick={() => zoomBy(1 / ZOOM_STEP)}
             disabled={loadError || scale <= minScale + 1e-6}
           >
             <ZoomOut aria-hidden="true" />
           </IconButton>
           <span
-            className="w-14 text-center text-sm tabular-nums text-muted-foreground"
+            className="w-12 text-center text-xs tabular-nums text-muted-foreground"
             aria-live="polite"
           >
             <span className="sr-only">Zoom </span>
@@ -252,16 +283,26 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
           </span>
           <IconButton
             label="Zoom in"
+            size="sm"
+            className="size-8"
             onClick={() => zoomBy(ZOOM_STEP)}
             disabled={loadError || scale >= maxScale - 1e-6}
           >
             <ZoomIn aria-hidden="true" />
           </IconButton>
-          <IconButton label="Fit to view" onClick={() => setView(FIT_VIEW)} disabled={loadError}>
+          <IconButton
+            label="Fit to view"
+            size="sm"
+            className="size-8"
+            onClick={() => setView(FIT_VIEW)}
+            disabled={loadError}
+          >
             <Maximize aria-hidden="true" />
           </IconButton>
           <IconButton
             label="Reset zoom to 100%"
+            size="sm"
+            className="size-8"
             onClick={() => setView({ scale: 1, pan: { x: 0, y: 0 } })}
             disabled={loadError}
           >
@@ -273,23 +314,25 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
               download
               aria-label={`Download original ${mode} image`}
               title={`Download original ${mode} image`}
-              className="inline-flex size-9 items-center justify-center rounded-md border border-input bg-background text-foreground shadow-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+              className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-medium text-foreground shadow-xs transition-colors duration-150 hover:bg-muted"
             >
-              <Download className="size-4" aria-hidden="true" />
+              <Download className="size-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Original</span>
             </a>
           ) : null}
         </div>
       </div>
 
+      {/* Dark uncluttered PCB inspection stage so tracks and selected regions stand out */}
       <div
         ref={viewportRef}
         tabIndex={0}
         role="group"
-        aria-label={`${mode === "tested" ? "Tested PCB" : "Aligned reference"} image viewer. Use arrow keys to pan and plus or minus to zoom.`}
+        aria-label={`${mode === "tested" ? "Tested PCB" : "Clean reference"} image viewer. Use arrow keys to pan, plus or minus to zoom, and Escape to clear selection.`}
         onPointerDown={handlePointerDown}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative h-[min(62vh,560px)] min-h-72 w-full overflow-hidden bg-muted select-none",
+          "relative h-[min(58vh,480px)] min-h-[300px] w-full overflow-hidden bg-viewer-surface select-none",
           pannable && "cursor-grab touch-none active:cursor-grabbing",
         )}
       >
@@ -304,7 +347,7 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
               alt={
                 mode === "tested"
                   ? "Tested PCB image in detector orientation"
-                  : "Aligned reference PCB image (display only)"
+                  : "Aligned clean reference PCB image (display only)"
               }
               draggable={false}
               onLoad={() => {
@@ -324,15 +367,21 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
                 preserveAspectRatio="none"
                 className="absolute inset-0 size-full overflow-visible"
               >
-                {detections.map((detection) => {
+                {orderedDetections.map((detection) => {
                   const [xMin, yMin, xMax, yMax] = detection.bbox_xyxy;
                   const selected = detection.id === selectedId;
-                  const color = defectColor(detection.class_name);
+                  const classColor = defectColor(detection.class_name);
+                  const strokeColor = selected ? "var(--selection)" : classColor;
+                  const boxWidth = Math.max(0, xMax - xMin);
+                  const boxHeight = Math.max(0, yMax - yMin);
                   const text = `${defectLabel(detection.class_name)} ${formatConfidence(detection.confidence)}`;
-                  const labelHeight = fontSize * 1.5;
-                  const labelWidth = text.length * fontSize * 0.58 + fontSize;
+                  const shortText = `#${detection.id} ${defectLabel(detection.class_name)}`;
+                  const pillText = selected ? text : shortText;
+                  const labelHeight = fontSize * 1.45;
+                  const labelWidth = pillText.length * fontSize * 0.56 + fontSize * 0.9;
                   const labelY = yMin - labelHeight < 0 ? yMin : yMin - labelHeight;
                   const labelX = Math.min(xMin, Math.max(0, inspection.width - labelWidth));
+
                   return (
                     <g
                       key={detection.id}
@@ -358,16 +407,29 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
                         }
                       }}
                     >
+                      {selected ? (
+                        <rect
+                          x={xMin}
+                          y={yMin}
+                          width={boxWidth}
+                          height={boxHeight}
+                          fill="none"
+                          stroke="var(--viewer-surface)"
+                          strokeWidth={6}
+                          vectorEffect="non-scaling-stroke"
+                          pointerEvents="none"
+                        />
+                      ) : null}
                       <rect
-                        className="box"
+                        className="box transition-[stroke-width,fill-opacity] duration-150"
                         x={xMin}
                         y={yMin}
-                        width={Math.max(0, xMax - xMin)}
-                        height={Math.max(0, yMax - yMin)}
-                        fill={color}
-                        fillOpacity={selected ? 0.24 : 0.04}
-                        stroke={color}
-                        strokeWidth={selected ? 4 : 2}
+                        width={boxWidth}
+                        height={boxHeight}
+                        fill={strokeColor}
+                        fillOpacity={selected ? 0.16 : 0.04}
+                        stroke={strokeColor}
+                        strokeWidth={selected ? 3.5 : 2}
                         vectorEffect="non-scaling-stroke"
                         pointerEvents="all"
                       />
@@ -375,34 +437,39 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
                         <rect
                           x={xMin}
                           y={yMin}
-                          width={Math.max(0, xMax - xMin)}
-                          height={Math.max(0, yMax - yMin)}
+                          width={boxWidth}
+                          height={boxHeight}
                           fill="none"
-                          stroke="var(--card)"
+                          stroke="var(--viewer-foreground)"
                           strokeWidth={1.5}
                           strokeDasharray="4 3"
                           vectorEffect="non-scaling-stroke"
                           pointerEvents="none"
                         />
                       ) : null}
-                      <rect
-                        x={labelX}
-                        y={labelY}
-                        width={labelWidth}
-                        height={labelHeight}
-                        fill={color}
-                        pointerEvents="all"
-                      />
-                      <text
-                        x={labelX + fontSize * 0.5}
-                        y={labelY + labelHeight * 0.72}
-                        fontSize={fontSize}
-                        fontWeight={selected ? 700 : 500}
-                        fill="var(--primary-foreground)"
-                        pointerEvents="none"
-                      >
-                        {text}
-                      </text>
+                      {showLabels || selected ? (
+                        <>
+                          <rect
+                            x={labelX}
+                            y={labelY}
+                            width={labelWidth}
+                            height={labelHeight}
+                            rx={2 / scale}
+                            fill={strokeColor}
+                            pointerEvents="all"
+                          />
+                          <text
+                            x={labelX + fontSize * 0.45}
+                            y={labelY + labelHeight * 0.72}
+                            fontSize={fontSize}
+                            fontWeight={selected ? 700 : 500}
+                            fill={selected ? "var(--viewer-surface)" : "var(--primary-foreground)"}
+                            pointerEvents="none"
+                          >
+                            {pillText}
+                          </text>
+                        </>
+                      ) : null}
                     </g>
                   );
                 })}
@@ -414,20 +481,20 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
         {!loaded && !loadError && srcWithRetry ? (
           <div
             role="status"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-xs text-viewer-foreground/80"
           >
             <Spinner />
-            Loading image
+            Loading board image…
           </div>
         ) : null}
 
         {loadError ? (
           <div
             role="alert"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-viewer-foreground"
           >
-            <p className="text-sm font-medium text-foreground">The image could not be loaded</p>
-            <p className="max-w-md text-sm text-muted-foreground">
+            <p className="text-sm font-medium">The image could not be loaded</p>
+            <p className="max-w-md text-xs text-viewer-foreground/75">
               Verify that Django is running and Vite is proxying /media/ requests.
             </p>
             <Button
@@ -445,20 +512,25 @@ export function ImageViewer({ inspection, detections, selectedId, onSelect }: Im
         ) : null}
       </div>
 
-      {mode === "tested" && boxesVisible && classesShown.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-3">
-          <span className="text-xs font-medium text-muted-foreground">Box colours</span>
-          {classesShown.map((defectClass) => (
-            <DefectTag key={defectClass} defectClass={defectClass} className="text-xs" />
-          ))}
-        </div>
-      ) : null}
-      {mode === "reference" ? (
-        <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-          Aligned reference image (display only). Switch to Tested board to select or review defect
-          boxes.
-        </p>
-      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-card px-3.5 py-2.5 text-xs text-muted-foreground">
+        {mode === "tested" && boxesVisible && classesShown.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-medium text-foreground">Defect classes:</span>
+            {classesShown.map((defectClass) => (
+              <DefectTag key={defectClass} defectClass={defectClass} className="text-xs" />
+            ))}
+          </div>
+        ) : mode === "reference" ? (
+          <span>
+            Clean aligned reference (display only). Switch to Tested board to select findings.
+          </span>
+        ) : (
+          <span>
+            Origin: top-left of tested image ({inspection.width} × {inspection.height} px).
+          </span>
+        )}
+        <span className="text-[11px]">Click a box or row to zoom &amp; compare</span>
+      </div>
     </div>
   );
 }

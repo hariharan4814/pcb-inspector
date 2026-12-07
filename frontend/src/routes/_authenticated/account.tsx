@@ -18,7 +18,7 @@ function AccountPage() {
   return (
     <>
       <PageHeader title="Account" description="Your active Django reviewer session." />
-      <div className="max-w-2xl space-y-5">
+      <div className="max-w-2xl space-y-4">
         <Panel className="overflow-hidden">
           <PanelHeader
             title="Reviewer session"

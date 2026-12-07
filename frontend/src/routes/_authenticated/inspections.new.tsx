@@ -39,7 +39,7 @@ function NewInspectionPage() {
           </Link>
         }
       />
-      <div className="max-w-3xl">
+      <div className="space-y-4">
         <UploadForm
           onUploaded={(inspection) => {
             queryClient.setQueryData(queryKeys.inspectionDetail(inspection.id), inspection);
@@ -49,7 +49,7 @@ function NewInspectionPage() {
             openSavedInspection(inspection.id);
           }}
         />
-        <p className="mt-6 text-xs text-muted-foreground">{VISUAL_ONLY_NOTE}</p>
+        <p className="text-xs text-muted-foreground">{VISUAL_ONLY_NOTE}</p>
       </div>
     </>
   );

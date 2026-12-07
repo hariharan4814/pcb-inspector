@@ -4,16 +4,13 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  ClipboardCheck,
   ClipboardList,
+  Database,
   History,
-  Layers,
-  Play,
   Plus,
   RefreshCw,
-  UploadCloud,
+  Upload,
   WifiOff,
-  type LucideIcon,
 } from "lucide-react";
 
 import { ErrorNotice } from "@/components/common/ErrorNotice";
@@ -39,25 +36,7 @@ export const Route = createFileRoute("/_authenticated/overview")({
   component: OverviewPage,
 });
 
-const WORKFLOW: ReadonlyArray<{ title: string; text: string; icon: LucideIcon }> = [
-  {
-    title: "Upload board & reference",
-    text: "Select KerasCV (640 × 640 JPEG), upload the tested board, and optionally attach an aligned reference.",
-    icon: UploadCloud,
-  },
-  {
-    title: "CPU inference & overlay",
-    text: "Inspect predicted defect boxes drawn in native pixel coordinates over the display image.",
-    icon: Play,
-  },
-  {
-    title: "Review & printable report",
-    text: "Zoom in side by side, confirm/reject/correct predictions, and open the printable HTML report.",
-    icon: ClipboardCheck,
-  },
-];
-
-function DetectorStatusCard({ detector }: { detector: DetectorId }) {
+function DetectorReadinessTile({ detector }: { detector: DetectorId }) {
   const query = useQuery({
     queryKey: queryKeys.health(detector),
     queryFn: ({ signal }) => getHealth(detector, signal),
@@ -68,9 +47,9 @@ function DetectorStatusCard({ detector }: { detector: DetectorId }) {
   const settings = info?.model?.settings;
 
   return (
-    <div className="rounded-lg border border-border bg-background/60 p-4">
+    <div className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-card p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-foreground">{DETECTOR_LABELS[detector]}</h3>
+        <span className="text-sm font-semibold text-foreground">{DETECTOR_LABELS[detector]}</span>
         {query.isPending ? (
           <ToneBadge tone="neutral">
             <Spinner />
@@ -84,7 +63,7 @@ function DetectorStatusCard({ detector }: { detector: DetectorId }) {
         ) : info?.available ? (
           <ToneBadge tone="success">
             <CheckCircle2 aria-hidden="true" />
-            Available ({info.state})
+            Ready ({info.state})
           </ToneBadge>
         ) : (
           <ToneBadge tone="warning">
@@ -93,18 +72,18 @@ function DetectorStatusCard({ detector }: { detector: DetectorId }) {
           </ToneBadge>
         )}
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         {query.isPending
-          ? `Checking ${DETECTOR_LABELS[detector]} runtime…`
+          ? `Checking ${DETECTOR_LABELS[detector]} availability…`
           : query.isError
-            ? "Could not query detector health."
+            ? "Could not query detector runtime status."
             : info?.available
-              ? `${info.model?.filename ?? "Model ready"}${
+              ? `${info.model?.filename ?? "Checkpoint loaded"}${
                   settings
                     ? ` · imgsz ${settings.imgsz ?? "—"} · conf ${settings.conf ?? "—"} · IoU ${settings.iou ?? "—"}`
                     : ""
                 }`
-              : (info?.message ?? "Model unavailable.")}
+              : (info?.message ?? "Model checkpoint unavailable.")}
       </p>
     </div>
   );
@@ -143,13 +122,13 @@ function OverviewPage() {
   return (
     <>
       <PageHeader
-        title={username ? `Welcome, ${username}` : "Overview"}
-        description="Upload a bare PCB photograph, run CPU defect detection, and review findings."
+        title={username ? `Overview — ${username}` : "Overview"}
+        description="Inspect a 640 × 640 bare PCB photograph on CPU, compare with a clean reference, and record reviewer decisions."
         actions={
           <>
-            <Link to="/inspections" className={buttonVariants({ variant: "outline" })}>
+            <Link to="/inspections" className={buttonVariants({ variant: "ghost" })}>
               <History aria-hidden="true" />
-              View history
+              History
             </Link>
             <Link to="/inspections/new" className={buttonVariants()}>
               <Plus aria-hidden="true" />
@@ -159,100 +138,102 @@ function OverviewPage() {
         }
       />
 
-      <div className="space-y-6">
-        <Panel className="p-5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-base font-semibold text-foreground">
-                  Backend &amp; detector status
-                </h2>
-                {kerasHealth.isPending && ultraHealth.isPending ? (
-                  <ToneBadge tone="neutral">
-                    <Spinner />
-                    Checking
-                  </ToneBadge>
-                ) : bothError ? (
-                  <ToneBadge tone="danger">
-                    <WifiOff aria-hidden="true" />
-                    Backend unreachable
-                  </ToneBadge>
-                ) : backendReachable ? (
-                  <ToneBadge tone="success">
-                    <CheckCircle2 aria-hidden="true" />
-                    Django backend reachable
-                  </ToneBadge>
-                ) : (
-                  <ToneBadge tone="warning">
-                    <AlertCircle aria-hidden="true" />
-                    Status unknown
-                  </ToneBadge>
-                )}
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Backend connectivity and individual detector availability are reported separately
-                below.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={refreshHealth}
-              disabled={checkingAny}
-            >
-              <RefreshCw className={checkingAny ? "animate-spin" : undefined} aria-hidden="true" />
-              Check again
-            </Button>
-          </div>
-          {bothError ? (
-            <ErrorNotice
-              error={kerasHealth.error ?? ultraHealth.error}
-              onRetry={refreshHealth}
-              retrying={checkingAny}
-              className="mt-4"
-            />
-          ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <DetectorStatusCard detector="keras" />
-              <DetectorStatusCard detector="ultralytics" />
-            </div>
-          )}
-        </Panel>
-
-        <section aria-label="Inspection summary" className="grid gap-4 sm:grid-cols-2">
-          <Panel data-spotlight className="hover-lift spotlight p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">Total saved inspections</p>
-              <Layers className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <div className="mt-2 flex h-9 items-center">
-              {allQuery.isPending ? (
-                <Skeleton className="h-7 w-16" />
-              ) : (
-                <p className="font-display text-3xl font-semibold tabular-nums text-foreground">
-                  {allQuery.isError || allQuery.data === undefined ? (
-                    <>
-                      <span aria-hidden="true">—</span>
-                      <span className="sr-only">Unavailable</span>
-                    </>
+      <div className="space-y-4">
+        <section
+          aria-label="System connectivity and database summary"
+          className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(240px,0.75fr)]"
+        >
+          <Panel className="overflow-hidden">
+            <PanelHeader
+              title="Backend & detector readiness"
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  {kerasHealth.isPending && ultraHealth.isPending ? (
+                    <ToneBadge tone="neutral">
+                      <Spinner />
+                      Checking backend
+                    </ToneBadge>
+                  ) : bothError ? (
+                    <ToneBadge tone="danger">
+                      <WifiOff aria-hidden="true" />
+                      Backend unreachable
+                    </ToneBadge>
+                  ) : backendReachable ? (
+                    <ToneBadge tone="success">
+                      <CheckCircle2 aria-hidden="true" />
+                      Django API reachable
+                    </ToneBadge>
                   ) : (
-                    allQuery.data.count
+                    <ToneBadge tone="warning">
+                      <AlertCircle aria-hidden="true" />
+                      Status unknown
+                    </ToneBadge>
                   )}
-                </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={refreshHealth}
+                    disabled={checkingAny}
+                  >
+                    <RefreshCw
+                      className={checkingAny ? "animate-spin" : undefined}
+                      aria-hidden="true"
+                    />
+                    Recheck
+                  </Button>
+                </div>
+              }
+            />
+            <div className="p-4">
+              {bothError ? (
+                <ErrorNotice
+                  error={kerasHealth.error ?? ultraHealth.error}
+                  onRetry={refreshHealth}
+                  retrying={checkingAny}
+                />
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <DetectorReadinessTile detector="keras" />
+                  <DetectorReadinessTile detector="ultralytics" />
+                </div>
               )}
             </div>
           </Panel>
 
-          <Panel data-spotlight className="hover-lift spotlight p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">Active default detector</p>
-              <CheckCircle2 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <div className="mt-2 flex h-9 items-center">
-              <p className="font-display text-xl font-semibold text-foreground">
-                KerasCV (640 × 640 JPEG)
+          <Panel className="flex flex-col justify-between p-4">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                  Saved inspections
+                </span>
+                <Database className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </div>
+              <div className="mt-2 flex h-9 items-center">
+                {allQuery.isPending ? (
+                  <Skeleton className="h-8 w-16" />
+                ) : (
+                  <p className="font-display text-3xl font-semibold tabular-nums text-foreground">
+                    {allQuery.isError || allQuery.data === undefined ? (
+                      <>
+                        <span aria-hidden="true">—</span>
+                        <span className="sr-only">Unavailable</span>
+                      </>
+                    ) : (
+                      allQuery.data.count
+                    )}
+                  </p>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Total records in the shared Django SQLite database.
               </p>
+            </div>
+            <div className="mt-4 border-t border-border pt-3">
+              <Link to="/inspections/new" className={buttonVariants({ className: "w-full" })}>
+                <Upload aria-hidden="true" />
+                New inspection
+              </Link>
             </div>
           </Panel>
         </section>
@@ -260,10 +241,10 @@ function OverviewPage() {
         <Panel className="overflow-hidden">
           <PanelHeader
             title="Recent inspections"
-            description="Newest saved inspections across the shared Django database."
+            description="Newest inspections stored by Django."
             actions={
               <Link to="/inspections" className={buttonVariants({ variant: "ghost", size: "sm" })}>
-                All inspections
+                All history
                 <ArrowRight aria-hidden="true" />
               </Link>
             }
@@ -271,7 +252,7 @@ function OverviewPage() {
           {allQuery.isPending ? (
             <InspectionTableSkeleton rows={3} />
           ) : allQuery.isError ? (
-            <div className="p-5">
+            <div className="p-4">
               <ErrorNotice
                 error={allQuery.error}
                 title="Unable to load inspections"
@@ -280,15 +261,16 @@ function OverviewPage() {
               />
             </div>
           ) : recent.length === 0 ? (
-            <div className="flex flex-col items-center px-6 py-12 text-center">
+            <div className="flex flex-col items-center px-6 py-10 text-center">
               <ClipboardList className="size-8 text-muted-foreground" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium text-foreground">No inspections yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Upload a board photograph to run your first inspection.
+              <p className="mt-3 text-sm font-semibold text-foreground">No inspections yet</p>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                Upload a 640 × 640 JPEG bare PCB image to run KerasCV CPU detection and verify your
+                first board.
               </p>
               <Link to="/inspections/new" className={buttonVariants({ className: "mt-4" })}>
-                <Plus aria-hidden="true" />
-                New inspection
+                <Upload aria-hidden="true" />
+                Upload your first board
               </Link>
             </div>
           ) : (
@@ -296,28 +278,7 @@ function OverviewPage() {
           )}
         </Panel>
 
-        <Panel className="p-5">
-          <h2 className="text-base font-semibold text-foreground">How it works</h2>
-          <ol className="mt-4 grid gap-4 md:grid-cols-3">
-            {WORKFLOW.map(({ title, text, icon: Icon }, index) => (
-              <li
-                key={title}
-                className="group flex gap-3 rounded-lg border border-border p-4 transition-colors hover:border-primary/40 hover:bg-accent/40"
-              >
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-                  <Icon className="size-4" aria-hidden="true" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">
-                    {index + 1}. {title}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{text}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-4 text-xs text-muted-foreground">{VISUAL_ONLY_NOTE}</p>
-        </Panel>
+        <p className="text-xs text-muted-foreground">{VISUAL_ONLY_NOTE}</p>
       </div>
     </>
   );

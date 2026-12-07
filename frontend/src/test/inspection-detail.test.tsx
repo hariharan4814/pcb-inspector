@@ -98,8 +98,11 @@ describe("overlay, synchronized selection, and review workflow", () => {
     expect(rect?.getAttribute("width")).toBe("40");
     expect(rect?.getAttribute("height")).toBe("40");
 
-    const reportLink = screen.getByRole("link", { name: /Printable report/ });
+    const reportLink = screen.getByRole("link", { name: /Open report/ });
     expect(reportLink).toHaveAttribute("href", `/api/inspections/${TEST_ID}/report/`);
+
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Needs review")).toBeInTheDocument();
 
     const box = within(overlay).getByRole("button", { name: /Open circuit 92.0%/ });
     fireEvent.click(box);
@@ -110,6 +113,27 @@ describe("overlay, synchronized selection, and review workflow", () => {
     );
     expect(await screen.findByTestId("selected-detection-panel")).toBeInTheDocument();
     expect(screen.getByText("No aligned reference supplied.")).toBeInTheDocument();
+  });
+
+  it("shows side-by-side Tested board and Clean reference crops when reference exists", async () => {
+    setup({
+      detail: () =>
+        makeInspection({
+          reference_display_image_url: `/media/inspections/${TEST_ID}/reference.jpg`,
+          reference_image_url: `/media/inspections/${TEST_ID}/reference.jpg`,
+        }),
+    });
+
+    const overlay = await screen.findByTestId("detection-overlay");
+    fireEvent.click(within(overlay).getByRole("button", { name: /Open circuit 92.0%/ }));
+
+    const panel = await screen.findByTestId("selected-detection-panel");
+    expect(within(panel).getByText("Tested board")).toBeInTheDocument();
+    expect(within(panel).getByText("Clean reference")).toBeInTheDocument();
+    expect(within(panel).queryByText("No aligned reference supplied.")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.getByText("No finding selected")).toBeInTheDocument());
   });
 
   it("submits corrected class review from checkpoint classes and keeps original prediction unchanged", async () => {

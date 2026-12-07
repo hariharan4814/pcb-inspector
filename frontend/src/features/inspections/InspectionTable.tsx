@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, FileText } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, FileText } from "lucide-react";
 
+import { ToneBadge } from "@/components/common/Indeterminate";
 import { buttonVariants } from "@/components/ui/button";
 import { getInspectionReportUrl } from "@/lib/api/config";
 import { formatDateTime } from "@/lib/inspections/format";
@@ -10,8 +11,33 @@ import { cn } from "@/lib/utils";
 
 import { StatusBadge } from "./badges";
 
-function detectionCount(inspection: Inspection): string {
-  return inspection.status === "completed" ? String(inspection.detections.length) : "—";
+function FindingsCell({ inspection }: { inspection: Inspection }) {
+  if (inspection.status !== "completed") {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  const total = inspection.detections.length;
+  if (total === 0) {
+    return <span className="tabular-nums text-muted-foreground">0</span>;
+  }
+
+  const needsReview = inspection.detections.filter((d) => d.review_status === "pending").length;
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2">
+      <span className="font-medium tabular-nums text-foreground">{total}</span>
+      {needsReview > 0 ? (
+        <ToneBadge tone="warning">
+          <Clock aria-hidden="true" />
+          {needsReview} needs review
+        </ToneBadge>
+      ) : (
+        <ToneBadge tone="success">
+          <CheckCircle2 aria-hidden="true" />
+          Reviewed
+        </ToneBadge>
+      )}
+    </div>
+  );
 }
 
 function DetailsLink({ id }: { id: number }) {
@@ -24,7 +50,7 @@ function DetailsLink({ id }: { id: number }) {
     >
       View details
       <ArrowRight
-        className="transition-transform duration-200 group-hover:translate-x-0.5"
+        className="transition-transform duration-150 group-hover:translate-x-0.5"
         aria-hidden="true"
       />
     </Link>
@@ -39,31 +65,34 @@ export function InspectionTable({
   dimmed?: boolean;
 }) {
   return (
-    <div className={cn("transition-opacity", dimmed && "opacity-60")} aria-busy={dimmed}>
+    <div
+      className={cn("transition-opacity duration-150", dimmed && "opacity-60")}
+      aria-busy={dimmed}
+    >
       <div className="hidden md:block">
         <table className="w-full text-sm">
           <caption className="sr-only">Inspections, newest first</caption>
           <thead>
-            <tr className="border-b border-border text-left text-xs text-muted-foreground">
-              <th scope="col" className="px-5 py-3 font-medium">
+            <tr className="border-b border-border bg-muted/35 text-left text-xs text-muted-foreground">
+              <th scope="col" className="px-4 py-2.5 font-medium">
                 ID
               </th>
-              <th scope="col" className="px-3 py-3 font-medium">
+              <th scope="col" className="px-3 py-2.5 font-medium">
                 Batch
               </th>
-              <th scope="col" className="px-3 py-3 font-medium">
+              <th scope="col" className="px-3 py-2.5 font-medium">
                 Detector
               </th>
-              <th scope="col" className="px-3 py-3 font-medium">
+              <th scope="col" className="px-3 py-2.5 font-medium">
                 Created
               </th>
-              <th scope="col" className="px-3 py-3 font-medium">
+              <th scope="col" className="px-3 py-2.5 font-medium">
                 Status
               </th>
-              <th scope="col" className="px-3 py-3 font-medium">
+              <th scope="col" className="px-3 py-2.5 font-medium">
                 Findings
               </th>
-              <th scope="col" className="px-5 py-3 text-right font-medium">
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -72,31 +101,37 @@ export function InspectionTable({
             {inspections.map((inspection) => (
               <tr
                 key={inspection.id}
-                className="border-b border-border transition-colors last:border-b-0 hover:bg-muted/50"
+                className="border-b border-border transition-colors duration-150 last:border-b-0 hover:bg-muted/45"
               >
-                <td className="px-5 py-3 font-mono text-foreground">#{inspection.id}</td>
-                <td className="px-3 py-3 text-foreground">{inspection.batch_id || "—"}</td>
-                <td className="px-3 py-3 text-muted-foreground">
+                <td className="px-4 py-2.5 font-mono text-xs font-medium text-foreground">
+                  #{inspection.id}
+                </td>
+                <td className="px-3 py-2.5 font-medium text-foreground">
+                  {inspection.batch_id || <span className="text-muted-foreground">—</span>}
+                </td>
+                <td className="px-3 py-2.5 text-muted-foreground">
                   {detectorLabel(inspection.detector_name)}
                 </td>
-                <td className="px-3 py-3 whitespace-nowrap text-foreground">
+                <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">
                   {formatDateTime(inspection.created_at)}
                 </td>
-                <td className="px-3 py-3">
+                <td className="px-3 py-2.5">
                   <StatusBadge status={inspection.status} />
                 </td>
-                <td className="px-3 py-3 tabular-nums">{detectionCount(inspection)}</td>
-                <td className="px-5 py-3 text-right">
-                  <div className="inline-flex items-center gap-2">
+                <td className="px-3 py-2.5">
+                  <FindingsCell inspection={inspection} />
+                </td>
+                <td className="px-4 py-2.5 text-right">
+                  <div className="inline-flex items-center gap-1.5">
                     <a
                       href={getInspectionReportUrl(inspection.id)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Printable report for inspection #${inspection.id}`}
+                      aria-label={`Open printable report for inspection #${inspection.id}`}
                       className={buttonVariants({ variant: "ghost", size: "sm" })}
                     >
                       <FileText aria-hidden="true" />
-                      Report
+                      Open report
                     </a>
                     <DetailsLink id={inspection.id} />
                   </div>
@@ -111,10 +146,12 @@ export function InspectionTable({
         {inspections.map((inspection) => (
           <li key={inspection.id} className="space-y-3 px-4 py-4">
             <div className="flex items-center justify-between gap-3">
-              <span className="font-mono text-sm text-foreground">#{inspection.id}</span>
+              <span className="font-mono text-sm font-medium text-foreground">
+                #{inspection.id}
+              </span>
               <StatusBadge status={inspection.status} />
             </div>
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Batch</dt>
               <dd>{inspection.batch_id || "—"}</dd>
               <dt className="text-muted-foreground">Detector</dt>
@@ -122,7 +159,9 @@ export function InspectionTable({
               <dt className="text-muted-foreground">Created</dt>
               <dd>{formatDateTime(inspection.created_at)}</dd>
               <dt className="text-muted-foreground">Findings</dt>
-              <dd className="tabular-nums">{detectionCount(inspection)}</dd>
+              <dd>
+                <FindingsCell inspection={inspection} />
+              </dd>
             </dl>
             <div className="flex flex-wrap gap-2">
               <DetailsLink id={inspection.id} />
@@ -133,7 +172,7 @@ export function InspectionTable({
                 className={buttonVariants({ variant: "ghost", size: "sm" })}
               >
                 <FileText aria-hidden="true" />
-                Report
+                Open report
               </a>
             </div>
           </li>
@@ -150,11 +189,11 @@ export function InspectionTableSkeleton({ rows = 5 }: { rows?: number }) {
         Loading inspections
       </span>
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="flex items-center gap-4 px-5 py-4">
-          <div className="h-4 w-14 animate-pulse rounded bg-muted" />
-          <div className="h-4 w-28 animate-pulse rounded bg-muted" />
-          <div className="h-4 w-36 animate-pulse rounded bg-muted" />
-          <div className="ml-auto h-8 w-28 animate-pulse rounded bg-muted" />
+        <div key={index} className="flex items-center gap-4 px-4 py-3.5">
+          <div className="h-4 w-12 rounded bg-muted" />
+          <div className="h-4 w-28 rounded bg-muted" />
+          <div className="h-4 w-36 rounded bg-muted" />
+          <div className="ml-auto h-8 w-24 rounded bg-muted" />
         </div>
       ))}
     </div>

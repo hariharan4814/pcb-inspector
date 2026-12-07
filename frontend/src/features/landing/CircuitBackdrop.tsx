@@ -27,7 +27,7 @@ const VIAS: ReadonlyArray<[number, number]> = [
   [350, 300],
 ];
 
-/** Decorative animated circuit traces. Purely ornamental, hidden from assistive technology. */
+/** Subtle static schematic trace pattern hidden from assistive technology. */
 export function CircuitBackdrop({ className }: { className?: string }) {
   return (
     <svg
@@ -38,47 +38,19 @@ export function CircuitBackdrop({ className }: { className?: string }) {
       className={cn("pointer-events-none absolute inset-0 size-full", className)}
     >
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-        {TRACES.map((d, index) => (
-          <path
-            key={d}
-            d={d}
-            pathLength={100}
-            data-anim
-            className="animate-trace-draw stroke-primary/25"
-            strokeWidth={2}
-            style={{ animationDelay: `${index * 160}ms` }}
-          />
-        ))}
-        {TRACES.map((d, index) => (
-          <path
-            key={`pulse-${d}`}
-            d={d}
-            pathLength={100}
-            data-anim
-            className="animate-trace-pulse stroke-primary"
-            strokeWidth={2.5}
-            style={{ animationDelay: `${index * 700}ms`, animationDuration: `${5 + (index % 3)}s` }}
-          />
+        {TRACES.map((d) => (
+          <path key={d} d={d} className="stroke-primary/15" strokeWidth={1.75} />
         ))}
       </g>
-      {VIAS.map(([cx, cy], index) => (
-        <g key={`${cx}-${cy}`}>
-          <circle
-            cx={cx}
-            cy={cy}
-            r={6}
-            className="fill-background stroke-primary/40"
-            strokeWidth={2}
-          />
-          <circle
-            cx={cx}
-            cy={cy}
-            r={2.5}
-            data-anim
-            className="animate-via-blink fill-primary"
-            style={{ animationDelay: `${(index % 5) * 500}ms` }}
-          />
-        </g>
+      {VIAS.map(([cx, cy]) => (
+        <circle
+          key={`${cx}-${cy}`}
+          cx={cx}
+          cy={cy}
+          r={4.5}
+          className="fill-background stroke-primary/25"
+          strokeWidth={1.75}
+        />
       ))}
     </svg>
   );

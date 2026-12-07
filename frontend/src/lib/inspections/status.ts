@@ -69,7 +69,7 @@ export function isDefectClass(value: unknown): value is DefectClass {
   return typeof value === "string" && (DEFECT_CLASSES as readonly string[]).includes(value);
 }
 
-/** Friendly label for display; the canonical value is what goes to the API. */
+/** Plain-language label for display; the canonical value is retained from the backend. */
 export function defectLabel(value: string): string {
   return isDefectClass(value) ? DEFECT_LABELS[value] : value;
 }
@@ -79,16 +79,16 @@ export function defectColor(value: string): string {
 }
 
 export const REVIEW_LABELS: Record<ReviewStatus, string> = {
-  pending: "Pending review",
+  pending: "Needs review",
   confirmed: "Confirmed",
   rejected: "Rejected",
   corrected: "Corrected",
 };
 
 export const REVIEW_TONES: Record<ReviewStatus, Tone> = {
-  pending: "neutral",
+  pending: "warning",
   confirmed: "success",
-  rejected: "warning",
+  rejected: "neutral",
   corrected: "info",
 };
 

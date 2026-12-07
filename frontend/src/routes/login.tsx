@@ -45,7 +45,8 @@ function LoginPage() {
       description="Sign in with your Django reviewer username and password."
       footer={
         <span className="text-xs">
-          Accounts are managed in Django (`manage.py createsuperuser` or Django Admin).
+          Accounts are managed in Django (
+          <code className="font-mono">manage.py createsuperuser</code> or Django Admin).
         </span>
       }
     >

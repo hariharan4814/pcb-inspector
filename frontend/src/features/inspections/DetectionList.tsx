@@ -128,16 +128,15 @@ export function DetectionList({
   const renderQuickActions = (detection: Detection, withText: boolean) => {
     const busy = saving.has(detection.id);
     return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        {QUICK_ACTIONS.map(({ decision, label, icon: Icon }) => {
-          const disabled = busy;
-          return withText ? (
+      <div className="flex items-center gap-1">
+        {QUICK_ACTIONS.map(({ decision, label, icon: Icon }) =>
+          withText ? (
             <Button
               key={decision}
               type="button"
               variant="outline"
               size="sm"
-              disabled={disabled}
+              disabled={busy}
               onClick={(event) => {
                 event.stopPropagation();
                 void quickReview(detection, decision);
@@ -150,23 +149,19 @@ export function DetectionList({
             <IconButton
               key={decision}
               label={label}
-              className="size-8"
-              disabled={disabled}
+              size="sm"
+              className="size-7"
+              disabled={busy}
               onClick={(event) => {
                 event.stopPropagation();
                 void quickReview(detection, decision);
               }}
             >
-              <Icon aria-hidden="true" />
+              <Icon className="size-3.5" aria-hidden="true" />
             </IconButton>
-          );
-        })}
-        {busy ? (
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Spinner className="size-3.5" />
-            Saving
-          </span>
-        ) : null}
+          ),
+        )}
+        {busy ? <Spinner className="size-3.5 text-muted-foreground" /> : null}
       </div>
     );
   };
@@ -175,14 +170,13 @@ export function DetectionList({
 
   return (
     <div>
-      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-end sm:justify-between">
-        <fieldset className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
-          <legend className="mb-2 text-xs font-medium text-muted-foreground">
-            Filter findings in this inspection
-          </legend>
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-border px-3.5 py-2.5">
+        <fieldset className="flex min-w-0 flex-wrap items-end gap-2">
+          <legend className="sr-only">Filter findings in this inspection</legend>
           <NativeSelect
             id="detection-class-filter"
-            label="Original defect class"
+            label="Defect class"
+            className="min-w-32"
             value={filters.defectClass}
             onChange={(event) => onFiltersChange({ ...filters, defectClass: event.target.value })}
             options={[
@@ -193,10 +187,11 @@ export function DetectionList({
           <NativeSelect
             id="detection-review-filter"
             label="Review status"
+            className="min-w-32"
             value={filters.reviewStatus}
             onChange={(event) => onFiltersChange({ ...filters, reviewStatus: event.target.value })}
             options={[
-              { value: "", label: "All review statuses" },
+              { value: "", label: "All statuses" },
               ...REVIEW_FILTER_OPTIONS.map((value) => ({ value, label: REVIEW_LABELS[value] })),
             ]}
           />
@@ -209,12 +204,12 @@ export function DetectionList({
               onClick={() => onFiltersChange(NO_DETECTION_FILTERS)}
             >
               <FilterX aria-hidden="true" />
-              Clear filters
+              Clear
             </Button>
           ) : null}
         </fieldset>
-        <p className="shrink-0 text-sm text-muted-foreground">
-          Showing {visible.length} of {detections.length}
+        <p className="text-xs text-muted-foreground">
+          {visible.length} of {detections.length} shown
         </p>
       </div>
 
@@ -223,33 +218,27 @@ export function DetectionList({
       </p>
 
       {visible.length === 0 ? (
-        <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-          No predictions in this inspection match the selected filters.
+        <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+          No findings match the selected filters.
         </p>
       ) : (
         <>
-          <div className="hidden md:block">
-            <table className="w-full table-fixed text-sm">
+          <div className="hidden max-h-[250px] overflow-y-auto md:block">
+            <table className="w-full table-fixed text-xs">
               <caption className="sr-only">Predicted defects for this inspection</caption>
-              <thead>
-                <tr className="border-b border-border text-left text-xs font-medium text-muted-foreground">
-                  <th scope="col" className="w-[10%] px-5 py-3 font-medium">
-                    Finding
+              <thead className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
+                <tr className="text-left text-[11px] font-medium text-muted-foreground">
+                  <th scope="col" className="w-[41%] px-3 py-2 font-medium">
+                    Finding / Class
                   </th>
-                  <th scope="col" className="w-[20%] px-3 py-3 font-medium">
-                    Original class
+                  <th scope="col" className="w-[15%] px-2 py-2 font-medium">
+                    Conf.
                   </th>
-                  <th scope="col" className="w-[13%] px-3 py-3 font-medium">
-                    Confidence
+                  <th scope="col" className="w-[26%] px-2 py-2 font-medium">
+                    Review
                   </th>
-                  <th scope="col" className="w-[23%] px-3 py-3 font-medium">
-                    Native box (px)
-                  </th>
-                  <th scope="col" className="w-[20%] px-3 py-3 font-medium">
-                    Review status
-                  </th>
-                  <th scope="col" className="w-[14%] px-3 py-3 font-medium">
-                    Quick actions
+                  <th scope="col" className="w-[18%] px-2 py-2 text-right font-medium">
+                    Quick
                   </th>
                 </tr>
               </thead>
@@ -267,12 +256,13 @@ export function DetectionList({
                       aria-selected={selected}
                       onClick={() => onSelect(selected ? null : detection.id)}
                       className={cn(
-                        "cursor-pointer border-b border-border align-middle transition-colors last:border-b-0",
-                        selected ? "bg-accent" : "hover:bg-muted/60",
+                        "cursor-pointer border-b border-border align-middle transition-colors duration-150 last:border-b-0",
+                        selected
+                          ? "bg-accent shadow-[inset_3px_0_0_var(--primary)]"
+                          : "hover:bg-muted/60",
                       )}
                     >
-                      <td className="px-5 py-3 font-mono text-foreground">#{detection.id}</td>
-                      <td className="px-3 py-3">
+                      <td className="px-3 py-2">
                         <button
                           type="button"
                           aria-pressed={selected}
@@ -281,27 +271,35 @@ export function DetectionList({
                             event.stopPropagation();
                             onSelect(selected ? null : detection.id);
                           }}
-                          className="flex max-w-full cursor-pointer items-center rounded-sm text-left"
+                          className="flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left"
                         >
-                          <DefectTag defectClass={detection.class_name} />
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            #{detection.id}
+                          </span>
+                          <DefectTag defectClass={detection.class_name} className="text-xs" />
                         </button>
+                        <p className="mt-0.5 truncate pl-5 font-mono text-[10px] tabular-nums text-muted-foreground">
+                          {boundingBoxText(detection)}
+                        </p>
                       </td>
-                      <td className="px-3 py-3 tabular-nums">
+                      <td className="px-2 py-2 font-medium tabular-nums text-foreground">
                         {formatConfidence(detection.confidence)}
                       </td>
-                      <td className="px-3 py-3 text-xs tabular-nums text-muted-foreground">
-                        {boundingBoxText(detection)}
-                      </td>
-                      <td className="px-3 py-3">
+                      <td className="px-2 py-2">
                         <ReviewBadge
                           state={detection.review_status}
                           correctedClassName={detection.latest_review?.corrected_class_name}
                         />
                       </td>
-                      <td className="px-3 py-3">
-                        {renderQuickActions(detection, false)}
+                      <td className="px-2 py-2">
+                        <div className="flex justify-end">
+                          {renderQuickActions(detection, false)}
+                        </div>
                         {rowErrors[detection.id] ? (
-                          <p role="alert" className="mt-1 text-xs font-medium text-danger">
+                          <p
+                            role="alert"
+                            className="mt-1 text-right text-[11px] font-medium text-danger"
+                          >
                             {rowErrors[detection.id]}
                           </p>
                         ) : null}
@@ -323,9 +321,12 @@ export function DetectionList({
                 <li
                   key={detection.id}
                   onClick={() => onSelect(selected ? null : detection.id)}
-                  className={cn("cursor-pointer space-y-3 px-4 py-4", selected && "bg-accent")}
+                  className={cn(
+                    "cursor-pointer space-y-2 px-4 py-3 transition-colors duration-150",
+                    selected && "bg-accent shadow-[inset_3px_0_0_var(--primary)]",
+                  )}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2">
                     <button
                       type="button"
                       aria-pressed={selected}
@@ -338,21 +339,19 @@ export function DetectionList({
                       <span className="font-mono text-xs text-muted-foreground">
                         #{detection.id}
                       </span>
-                      <DefectTag defectClass={detection.class_name} />
+                      <DefectTag defectClass={detection.class_name} showCode />
                     </button>
                     <ReviewBadge
                       state={detection.review_status}
                       correctedClassName={detection.latest_review?.corrected_class_name}
                     />
                   </div>
-                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-                    <dt className="text-muted-foreground">Confidence</dt>
-                    <dd className="tabular-nums">{formatConfidence(detection.confidence)}</dd>
-                    <dt className="text-muted-foreground">Native box (px)</dt>
-                    <dd className="text-xs tabular-nums break-words">
-                      {boundingBoxText(detection)}
-                    </dd>
-                  </dl>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="font-medium tabular-nums text-foreground">
+                      Confidence: {formatConfidence(detection.confidence)}
+                    </span>
+                    <span className="font-mono tabular-nums">{boundingBoxText(detection)}</span>
+                  </div>
                   {renderQuickActions(detection, true)}
                   {rowErrors[detection.id] ? (
                     <p role="alert" className="text-xs font-medium text-danger">
@@ -365,12 +364,6 @@ export function DetectionList({
           </ul>
         </>
       )}
-
-      <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
-        Select any box on the board or row in this table to inspect zoomed regions and add a
-        confirmation, rejection, or class correction with comments. Original predictions are
-        immutable.
-      </p>
     </div>
   );
 }

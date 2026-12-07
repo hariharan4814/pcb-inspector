@@ -1,13 +1,9 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
-/** How long the bar stays after a page change, so quick navigations still register. */
-const LINGER_MS = 450;
+const LINGER_MS = 280;
 
-/**
- * Thin bar across the top while the app moves between pages. It follows the router's real
- * navigation state and never delays or blocks the page itself.
- */
+/** Thin bar across the top during client route transitions. */
 export function RouteProgress() {
   const pending = useRouterState({ select: (state) => state.status === "pending" });
   const href = useRouterState({ select: (state) => state.location.href });
@@ -30,11 +26,9 @@ export function RouteProgress() {
       aria-hidden="true"
       data-testid="route-progress"
       data-visible={visible}
-      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[3px] overflow-hidden opacity-0 transition-opacity duration-300 data-[visible=true]:opacity-100"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2px] overflow-hidden opacity-0 transition-opacity duration-200 data-[visible=true]:opacity-100"
     >
-      {visible ? (
-        <div className="animate-indeterminate h-full w-2/5 rounded-full bg-primary shadow-[0_0_12px_var(--brand-glow)]" />
-      ) : null}
+      {visible ? <div className="animate-indeterminate h-full w-2/5 bg-primary" /> : null}
     </div>
   );
 }

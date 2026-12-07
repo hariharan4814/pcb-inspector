@@ -1,8 +1,8 @@
 import {
   AlertCircle,
   CheckCircle2,
-  CircleDashed,
   CircleSlash,
+  Clock,
   Loader2,
   PencilLine,
   type LucideIcon,
@@ -41,7 +41,7 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 const REVIEW_ICONS: Record<ReviewStatus, LucideIcon> = {
-  pending: CircleDashed,
+  pending: Clock,
   confirmed: CheckCircle2,
   rejected: CircleSlash,
   corrected: PencilLine,
@@ -54,7 +54,7 @@ export function ReviewBadge({
   state: ReviewStatus;
   correctedClassName?: string | undefined;
 }) {
-  const Icon = REVIEW_ICONS[state] ?? CircleDashed;
+  const Icon = REVIEW_ICONS[state] ?? Clock;
   const label = REVIEW_LABELS[state] ?? state;
   return (
     <ToneBadge tone={REVIEW_TONES[state] ?? "neutral"}>
@@ -66,8 +66,17 @@ export function ReviewBadge({
   );
 }
 
-/** Colour swatch plus the friendly label, so colour is never the only identifier. */
-export function DefectTag({ defectClass, className }: { defectClass: string; className?: string }) {
+/** Colour swatch plus plain-language label and optional canonical backend code. */
+export function DefectTag({
+  defectClass,
+  showCode = false,
+  className,
+}: {
+  defectClass: string;
+  showCode?: boolean;
+  className?: string;
+}) {
+  const label = defectLabel(defectClass);
   return (
     <span
       className={cn(
@@ -76,11 +85,16 @@ export function DefectTag({ defectClass, className }: { defectClass: string; cla
       )}
     >
       <span
-        className="size-3 shrink-0 rounded-[3px] border border-foreground/10"
+        className="size-3 shrink-0 rounded-[3px] border border-foreground/15"
         style={{ backgroundColor: defectColor(defectClass) }}
         aria-hidden="true"
       />
-      <span className="truncate">{defectLabel(defectClass)}</span>
+      <span className="truncate">{label}</span>
+      {showCode && label.toLowerCase() !== defectClass.toLowerCase() ? (
+        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground">
+          {defectClass}
+        </span>
+      ) : null}
     </span>
   );
 }

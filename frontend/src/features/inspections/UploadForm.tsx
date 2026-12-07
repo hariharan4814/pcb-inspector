@@ -41,6 +41,63 @@ interface SelectedImage {
   dimensions: { width: number; height: number } | null;
 }
 
+function ImagePreviewCard({
+  image,
+  alt,
+  replaceLabel,
+  removeLabel,
+  onReplace,
+  onRemove,
+  disabled,
+}: {
+  image: SelectedImage;
+  alt: string;
+  replaceLabel: string;
+  removeLabel: string;
+  onReplace: () => void;
+  onRemove: () => void;
+  disabled: boolean;
+}) {
+  return (
+    <div
+      key={image.previewUrl}
+      className="animate-reveal grid gap-4 sm:grid-cols-[156px_minmax(0,1fr)]"
+    >
+      <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-viewer-surface p-1.5">
+        <img src={image.previewUrl} alt={alt} className="max-h-full max-w-full object-contain" />
+      </div>
+      <div className="flex min-w-0 flex-col justify-between gap-3">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-xs font-medium text-muted-foreground">File</dt>
+          <dd className="font-mono text-xs font-medium break-all text-foreground">
+            {image.file.name}
+          </dd>
+          <dt className="text-xs font-medium text-muted-foreground">Size</dt>
+          <dd className="text-xs tabular-nums text-foreground">
+            {formatFileSize(image.file.size)}
+          </dd>
+          <dt className="text-xs font-medium text-muted-foreground">Dimensions</dt>
+          <dd className="text-xs tabular-nums text-foreground">
+            {image.dimensions
+              ? `${image.dimensions.width} × ${image.dimensions.height} px`
+              : "Reading dimensions…"}
+          </dd>
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onReplace} disabled={disabled}>
+            <Replace aria-hidden="true" />
+            {replaceLabel}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove} disabled={disabled}>
+            <Trash2 aria-hidden="true" />
+            {removeLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function UploadForm({
   onUploaded,
   onFailedInspection,
@@ -64,6 +121,7 @@ export function UploadForm({
   const [batchError, setBatchError] = useState<string | null>(null);
 
   const [draggingTested, setDraggingTested] = useState(false);
+  const [draggingReference, setDraggingReference] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<unknown>(null);
 
@@ -215,6 +273,14 @@ export function UploadForm({
     chooseTestedFile(files[0], files.length - 1);
   };
 
+  const handleDropReference = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDraggingReference(false);
+    if (uploading) return;
+    const files = event.dataTransfer.files;
+    chooseReferenceFile(files[0], files.length - 1);
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (submittingRef.current || uploading) return;
@@ -272,411 +338,349 @@ export function UploadForm({
   };
 
   const ambiguousFailure = uploadError instanceof ApiError && uploadError.isAmbiguous;
-
   const healthFor = (id: DetectorId) => (id === "keras" ? kerasHealth : ultraHealth);
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5">
-      <Panel className="overflow-hidden">
-        <PanelHeader
-          title="Detector"
-          description="Select which backend detector runs CPU inference."
-          actions={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                void kerasHealth.refetch();
-                void ultraHealth.refetch();
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel className="flex flex-col overflow-hidden">
+          <PanelHeader
+            title="Tested board image"
+            description="Exact file bytes are uploaded for CPU inference without browser resizing."
+            actions={
+              <ToneBadge tone={detector === "keras" ? "info" : "neutral"}>
+                {detector === "keras" ? "640 × 640 JPEG required" : "JPEG or PNG"}
+              </ToneBadge>
+            }
+          />
+          <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+            <input
+              ref={testedInputRef}
+              type="file"
+              accept={detector === "keras" ? JPEG_ACCEPT_ATTRIBUTE : ACCEPT_ATTRIBUTE}
+              aria-label="Tested board image file"
+              className="sr-only"
+              tabIndex={-1}
+              disabled={uploading}
+              onChange={(event) => {
+                const files = event.target.files;
+                chooseTestedFile(files?.[0] ?? undefined);
+                event.target.value = "";
               }}
-              disabled={kerasHealth.isFetching || ultraHealth.isFetching}
-            >
-              <RefreshCw
-                className={
-                  kerasHealth.isFetching || ultraHealth.isFetching ? "animate-spin" : undefined
-                }
-                aria-hidden="true"
+            />
+
+            {tested ? (
+              <ImagePreviewCard
+                image={tested}
+                alt={`Preview of ${tested.file.name}`}
+                replaceLabel="Replace tested image"
+                removeLabel="Remove"
+                onReplace={() => testedInputRef.current?.click()}
+                onRemove={removeTested}
+                disabled={uploading}
               />
-              Refresh status
-            </Button>
-          }
-        />
-        <div className="space-y-3 p-5" role="radiogroup" aria-labelledby={detectorGroupId}>
-          <span id={detectorGroupId} className="sr-only">
-            PCB detector selection
-          </span>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {DETECTORS.map((id) => {
-              const selected = detector === id;
-              const h = healthFor(id);
-              const available = h.data?.detector.available;
-              return (
-                <label
-                  key={id}
-                  className={cn(
-                    "flex cursor-pointer flex-col justify-between gap-2 rounded-lg border p-4 transition-colors",
-                    selected
-                      ? "border-primary bg-accent/50"
-                      : "border-border bg-card hover:bg-muted/40",
-                    uploading && "cursor-not-allowed opacity-60",
-                  )}
+            ) : (
+              <div
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDraggingTested(true);
+                }}
+                onDragLeave={() => setDraggingTested(false)}
+                onDrop={handleDropTested}
+                className={cn(
+                  "flex flex-1 flex-col items-center justify-center rounded-lg border-2 border-dashed px-5 py-7 text-center transition-colors duration-150 focus-within:border-primary",
+                  draggingTested ? "border-primary bg-accent" : "border-input bg-muted/40",
+                )}
+              >
+                <div className="flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                  <ImagePlus className="size-5" aria-hidden="true" />
+                </div>
+                <p className="mt-3 text-sm font-medium text-foreground">
+                  Drag and drop the tested PCB image here
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {detector === "keras"
+                    ? "Required · 640 × 640 JPEG (.jpg / .jpeg)"
+                    : "Required · Single-frame JPEG or PNG"}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => testedInputRef.current?.click()}
+                  disabled={uploading}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="detector"
-                        value={id}
-                        checked={selected}
-                        disabled={uploading}
-                        onChange={() => handleDetectorChange(id)}
-                        className="size-4 accent-primary"
-                      />
-                      <span className="text-sm font-semibold text-foreground">
-                        {DETECTOR_LABELS[id]}
-                      </span>
-                    </div>
-                    {h.isPending ? (
-                      <ToneBadge tone="neutral">
-                        <Spinner />
-                        Checking
-                      </ToneBadge>
-                    ) : h.isError ? (
-                      <ToneBadge tone="danger">
-                        <WifiOff aria-hidden="true" />
-                        Offline
-                      </ToneBadge>
-                    ) : available ? (
-                      <ToneBadge tone="success">
-                        <CheckCircle2 aria-hidden="true" />
-                        Ready
-                      </ToneBadge>
-                    ) : (
-                      <ToneBadge tone="warning">
-                        <AlertCircle aria-hidden="true" />
-                        Unavailable
-                      </ToneBadge>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {h.isError
-                      ? "Backend unreachable."
-                      : h.data && !available
-                        ? h.data.detector.message
-                        : DETECTOR_DESCRIPTIONS[id]}
-                  </p>
-                </label>
-              );
-            })}
+                  Choose tested image
+                </Button>
+              </div>
+            )}
+
+            {testedError ? (
+              <p role="alert" className="text-sm font-medium text-danger">
+                {testedError}
+              </p>
+            ) : null}
           </div>
-          {detectorError ? (
-            <p role="alert" className="text-sm font-medium text-danger">
-              {detectorError}
-            </p>
-          ) : null}
-        </div>
-      </Panel>
+        </Panel>
 
-      <Panel className="overflow-hidden">
-        <PanelHeader
-          title="Tested board image"
-          description={
-            detector === "keras"
-              ? "Required. Must be a 640 × 640 JPEG. Exact bytes are sent without resizing or cropping."
-              : "Required. Single-frame JPEG or PNG up to 10 MiB and 8 million pixels."
-          }
-        />
-        <div className="p-5">
-          <input
-            ref={testedInputRef}
-            type="file"
-            accept={detector === "keras" ? JPEG_ACCEPT_ATTRIBUTE : ACCEPT_ATTRIBUTE}
-            aria-label="Tested board image file"
-            className="sr-only"
-            tabIndex={-1}
-            disabled={uploading}
-            onChange={(event) => {
-              const files = event.target.files;
-              chooseTestedFile(files?.[0] ?? undefined);
-              event.target.value = "";
-            }}
+        <Panel className="flex flex-col overflow-hidden">
+          <PanelHeader
+            title="Clean reference image (optional)"
+            description="Display-only template for side-by-side zoom comparison. Never sent to the detector."
+            actions={<ToneBadge tone="neutral">Same dimensions &amp; alignment</ToneBadge>}
           />
-
-          {tested ? (
-            <div className="grid gap-5 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-              <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
-                <img
-                  src={tested.previewUrl}
-                  alt={`Preview of ${tested.file.name}`}
-                  className="max-h-full max-w-full object-contain"
-                />
-              </div>
-              <div className="min-w-0 space-y-4">
-                <dl className="space-y-2 text-sm">
-                  <div>
-                    <dt className="text-xs font-medium text-muted-foreground">File name</dt>
-                    <dd className="font-medium break-all text-foreground">{tested.file.name}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-muted-foreground">File size</dt>
-                    <dd className="text-foreground">{formatFileSize(tested.file.size)}</dd>
-                  </div>
-                  {tested.dimensions ? (
-                    <div>
-                      <dt className="text-xs font-medium text-muted-foreground">
-                        Pixel dimensions
-                      </dt>
-                      <dd className="text-foreground">
-                        {tested.dimensions.width} × {tested.dimensions.height} px
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => testedInputRef.current?.click()}
-                    disabled={uploading}
-                  >
-                    <Replace aria-hidden="true" />
-                    Replace tested image
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={removeTested}
-                    disabled={uploading}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    Remove
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div
-              onDragOver={(event) => {
-                event.preventDefault();
-                setDraggingTested(true);
+          <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+            <input
+              ref={referenceInputRef}
+              type="file"
+              accept={ACCEPT_ATTRIBUTE}
+              aria-label="Aligned reference image file"
+              className="sr-only"
+              tabIndex={-1}
+              disabled={uploading}
+              onChange={(event) => {
+                const files = event.target.files;
+                chooseReferenceFile(files?.[0] ?? undefined);
+                event.target.value = "";
               }}
-              onDragLeave={() => setDraggingTested(false)}
-              onDrop={handleDropTested}
-              className={cn(
-                "flex flex-col items-center justify-center rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors",
-                draggingTested ? "border-primary bg-accent" : "border-input bg-muted/40",
-              )}
-            >
-              <div className="flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
-                <ImagePlus className="size-6" aria-hidden="true" />
-              </div>
-              <p className="mt-4 text-sm font-medium text-foreground">
-                Drag and drop the tested PCB image here
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {detector === "keras"
-                  ? "640 × 640 JPEG required for KerasCV"
-                  : "Single-frame JPEG or PNG"}
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-4"
-                onClick={() => testedInputRef.current?.click()}
+            />
+
+            {reference ? (
+              <ImagePreviewCard
+                image={reference}
+                alt={`Preview of reference ${reference.file.name}`}
+                replaceLabel="Replace reference"
+                removeLabel="Remove reference"
+                onReplace={() => referenceInputRef.current?.click()}
+                onRemove={removeReference}
                 disabled={uploading}
+              />
+            ) : (
+              <div
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDraggingReference(true);
+                }}
+                onDragLeave={() => setDraggingReference(false)}
+                onDrop={handleDropReference}
+                className={cn(
+                  "flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed px-5 py-7 text-center transition-colors duration-150 focus-within:border-primary",
+                  draggingReference ? "border-primary bg-accent" : "border-input bg-muted/25",
+                )}
               >
-                Choose tested image
-              </Button>
-            </div>
-          )}
-
-          {testedError ? (
-            <p role="alert" className="mt-3 text-sm font-medium text-danger">
-              {testedError}
-            </p>
-          ) : null}
-        </div>
-      </Panel>
-
-      <Panel className="overflow-hidden">
-        <PanelHeader
-          title="Aligned reference image (optional)"
-          description="Display-only template for side-by-side defect zoom comparison. Never sent to the detector."
-        />
-        <div className="space-y-4 p-5">
-          <input
-            ref={referenceInputRef}
-            type="file"
-            accept={ACCEPT_ATTRIBUTE}
-            aria-label="Aligned reference image file"
-            className="sr-only"
-            tabIndex={-1}
-            disabled={uploading}
-            onChange={(event) => {
-              const files = event.target.files;
-              chooseReferenceFile(files?.[0] ?? undefined);
-              event.target.value = "";
-            }}
-          />
-
-          {reference ? (
-            <div className="grid gap-5 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-              <div className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
-                <img
-                  src={reference.previewUrl}
-                  alt={`Preview of reference ${reference.file.name}`}
-                  className="max-h-full max-w-full object-contain"
-                />
-              </div>
-              <div className="min-w-0 space-y-4">
-                <dl className="space-y-2 text-sm">
-                  <div>
-                    <dt className="text-xs font-medium text-muted-foreground">File name</dt>
-                    <dd className="font-medium break-all text-foreground">{reference.file.name}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium text-muted-foreground">File size</dt>
-                    <dd className="text-foreground">{formatFileSize(reference.file.size)}</dd>
-                  </div>
-                  {reference.dimensions ? (
-                    <div>
-                      <dt className="text-xs font-medium text-muted-foreground">
-                        Pixel dimensions
-                      </dt>
-                      <dd className="text-foreground">
-                        {reference.dimensions.width} × {reference.dimensions.height} px
-                      </dd>
-                    </div>
-                  ) : null}
-                </dl>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => referenceInputRef.current?.click()}
-                    disabled={uploading}
-                  >
-                    <Replace aria-hidden="true" />
-                    Replace reference
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={removeReference}
-                    disabled={uploading}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    Remove reference
-                  </Button>
+                <div className="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <ImagePlus className="size-5" aria-hidden="true" />
                 </div>
+                <p className="mt-3 text-sm font-medium text-foreground">
+                  No clean reference selected
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Must already show the same aligned board region and exact pixel dimensions.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => referenceInputRef.current?.click()}
+                  disabled={uploading}
+                >
+                  Choose clean reference
+                </Button>
               </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-input bg-muted/30 px-4 py-4">
-              <p className="text-sm text-muted-foreground">
-                No reference selected. Tested-board zoom still works without a reference.
+            )}
+
+            {referenceError ? (
+              <p role="alert" className="text-sm font-medium text-danger">
+                {referenceError}
               </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Matching pixel dimensions are verified here, but you remain responsible for visual
+                alignment with the tested board.
+              </p>
+            )}
+          </div>
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)]">
+        <Panel className="overflow-hidden">
+          <PanelHeader
+            title="Detector runtime"
+            description="KerasCV is the working default. Changing detectors never overrides your choice silently on submit."
+            actions={
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                onClick={() => referenceInputRef.current?.click()}
-                disabled={uploading}
+                onClick={() => {
+                  void kerasHealth.refetch();
+                  void ultraHealth.refetch();
+                }}
+                disabled={kerasHealth.isFetching || ultraHealth.isFetching}
               >
-                <ImagePlus aria-hidden="true" />
-                Add aligned reference
+                <RefreshCw
+                  className={
+                    kerasHealth.isFetching || ultraHealth.isFetching ? "animate-spin" : undefined
+                  }
+                  aria-hidden="true"
+                />
+                Refresh
               </Button>
-            </div>
-          )}
-
-          {referenceError ? (
-            <p role="alert" className="text-sm font-medium text-danger">
-              {referenceError}
-            </p>
-          ) : null}
-          <p className="text-xs text-muted-foreground">
-            The reference must have the exact same pixel dimensions as the tested board and must
-            already show the same aligned board region (matching dimensions alone do not prove
-            alignment).
-          </p>
-        </div>
-      </Panel>
-
-      <Panel className="overflow-hidden">
-        <PanelHeader
-          title="Batch identifier (optional)"
-          description="Tag this inspection for history filtering."
-        />
-        <div className="space-y-2 p-5">
-          <Label htmlFor={batchInputId} className="text-xs font-medium text-muted-foreground">
-            Board / batch identifier
-          </Label>
-          <Input
-            id={batchInputId}
-            name="batch_id"
-            value={batchId}
-            maxLength={MAX_BATCH_ID_LENGTH}
-            placeholder="e.g. Batch A-104"
-            disabled={uploading}
-            aria-invalid={batchError ? true : undefined}
-            onChange={(event) => {
-              setBatchId(event.target.value);
-              if (event.target.value.trim().length <= MAX_BATCH_ID_LENGTH) setBatchError(null);
-            }}
-            className="h-10 max-w-md bg-card"
+            }
           />
-          {batchError ? (
-            <p role="alert" className="text-sm font-medium text-danger">
-              {batchError}
-            </p>
-          ) : null}
-        </div>
-      </Panel>
+          <div className="space-y-3 p-4" role="radiogroup" aria-labelledby={detectorGroupId}>
+            <span id={detectorGroupId} className="sr-only">
+              PCB detector selection
+            </span>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {DETECTORS.map((id) => {
+                const selected = detector === id;
+                const h = healthFor(id);
+                const available = h.data?.detector.available;
+                return (
+                  <label
+                    key={id}
+                    className={cn(
+                      "flex cursor-pointer flex-col justify-between gap-2 rounded-lg border p-3.5 transition-colors duration-150",
+                      selected
+                        ? "border-primary bg-accent/55"
+                        : "border-border bg-card hover:bg-muted/40",
+                      uploading && "cursor-not-allowed opacity-60",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="detector"
+                          value={id}
+                          checked={selected}
+                          disabled={uploading}
+                          onChange={() => handleDetectorChange(id)}
+                          className="size-4 accent-primary"
+                        />
+                        <span className="text-sm font-semibold text-foreground">
+                          {DETECTOR_LABELS[id]}
+                        </span>
+                      </div>
+                      {h.isPending ? (
+                        <ToneBadge tone="neutral">
+                          <Spinner />
+                          Checking
+                        </ToneBadge>
+                      ) : h.isError ? (
+                        <ToneBadge tone="danger">
+                          <WifiOff aria-hidden="true" />
+                          Offline
+                        </ToneBadge>
+                      ) : available ? (
+                        <ToneBadge tone="success">
+                          <CheckCircle2 aria-hidden="true" />
+                          Ready
+                        </ToneBadge>
+                      ) : (
+                        <ToneBadge tone="warning">
+                          <AlertCircle aria-hidden="true" />
+                          Unavailable
+                        </ToneBadge>
+                      )}
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {h.isError
+                        ? "Cannot reach Django backend to verify detector status."
+                        : h.data && !available
+                          ? `${h.data.detector.message} Choose KerasCV to run an inspection, or submit to record a failed check.`
+                          : DETECTOR_DESCRIPTIONS[id]}
+                    </p>
+                  </label>
+                );
+              })}
+            </div>
+            {detectorError ? (
+              <p role="alert" className="text-sm font-medium text-danger">
+                {detectorError}
+              </p>
+            ) : null}
+          </div>
+        </Panel>
 
-      {uploadError ? <ErrorNotice error={uploadError} title="Inspection request failed" /> : null}
-      {ambiguousFailure ? (
-        <Notice tone="warning" title="Connection interrupted during processing">
-          <p>
-            Django may have already saved and processed this inspection. Do not automatically
-            resubmit; check Inspection History first to avoid duplicate records.
-          </p>
-        </Notice>
-      ) : null}
+        <Panel className="flex flex-col justify-between overflow-hidden">
+          <PanelHeader
+            title="Batch tag & run inspection"
+            description="Optional batch label for history filtering, then run CPU inference."
+          />
+          <div className="flex flex-1 flex-col justify-between gap-4 p-4">
+            <div className="space-y-1.5">
+              <Label htmlFor={batchInputId} className="text-xs font-medium text-muted-foreground">
+                Board / batch identifier
+              </Label>
+              <Input
+                id={batchInputId}
+                name="batch_id"
+                value={batchId}
+                maxLength={MAX_BATCH_ID_LENGTH}
+                placeholder="e.g. Batch-A-104"
+                disabled={uploading}
+                aria-invalid={batchError ? true : undefined}
+                onChange={(event) => {
+                  setBatchId(event.target.value);
+                  if (event.target.value.trim().length <= MAX_BATCH_ID_LENGTH) setBatchError(null);
+                }}
+                className="h-9 bg-card"
+              />
+              {batchError ? (
+                <p role="alert" className="text-sm font-medium text-danger">
+                  {batchError}
+                </p>
+              ) : null}
+            </div>
 
-      {uploading ? (
-        <div className="space-y-2" role="status">
-          <p className="text-sm text-muted-foreground">
-            Uploading exact image bytes and running {DETECTOR_LABELS[detector]} CPU inference…
-          </p>
-          <IndeterminateBar label="Running PCB inspection on CPU" />
-        </div>
-      ) : null}
+            {uploadError ? (
+              <ErrorNotice error={uploadError} title="Inspection request failed" />
+            ) : null}
+            {ambiguousFailure ? (
+              <Notice tone="warning" title="Connection interrupted during processing">
+                <p>
+                  Django may have already saved and processed this inspection. Check Inspection
+                  History before uploading again.
+                </p>
+              </Notice>
+            ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="submit"
-          className="h-10"
-          disabled={
-            uploading ||
-            !tested ||
-            testedError !== null ||
-            referenceError !== null ||
-            batchError !== null
-          }
-          aria-busy={uploading}
-        >
-          {uploading ? <Spinner /> : <Upload aria-hidden="true" />}
-          {uploading ? "Inspecting on CPU…" : "Inspect board"}
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          Limits: 10 MiB per file · 8 million pixels · 8192 px max edge. Server validation is
-          authoritative.
-        </p>
+            {uploading ? (
+              <div className="space-y-2" role="status">
+                <p className="text-xs font-medium text-foreground">
+                  Uploading exact bytes and running {DETECTOR_LABELS[detector]} CPU inference…
+                </p>
+                <IndeterminateBar label="Running PCB inspection on CPU" />
+              </div>
+            ) : null}
+
+            <div className="space-y-2 border-t border-border pt-3">
+              <Button
+                type="submit"
+                className="h-10 w-full"
+                disabled={
+                  uploading ||
+                  !tested ||
+                  testedError !== null ||
+                  referenceError !== null ||
+                  batchError !== null
+                }
+                aria-busy={uploading}
+              >
+                {uploading ? <Spinner /> : <Upload aria-hidden="true" />}
+                {uploading ? "Inspecting board…" : "Inspect board"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Limits: 10 MiB per file · 8M pixels · 8192 px max edge. Server checks are final.
+              </p>
+            </div>
+          </div>
+        </Panel>
       </div>
     </form>
   );

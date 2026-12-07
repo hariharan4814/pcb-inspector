@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   SearchX,
+  Upload,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -82,6 +83,11 @@ function HistoryPage() {
     go(1, batchInput);
   };
 
+  const clearFilter = () => {
+    setBatchInput("");
+    go(1, "");
+  };
+
   const data = query.data;
   const totalPages = data ? Math.max(1, Math.ceil(data.count / HISTORY_PAGE_SIZE)) : 1;
 
@@ -94,7 +100,7 @@ function HistoryPage() {
           <>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={() => void query.refetch()}
               disabled={query.isFetching}
             >
@@ -102,7 +108,7 @@ function HistoryPage() {
                 className={query.isFetching ? "animate-spin" : undefined}
                 aria-hidden="true"
               />
-              Refresh list
+              Refresh
             </Button>
             <Link to="/inspections/new" className={buttonVariants()}>
               <Plus aria-hidden="true" />
@@ -115,20 +121,20 @@ function HistoryPage() {
       <Panel className="overflow-hidden">
         <form
           onSubmit={handleFilterSubmit}
-          className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-end"
+          className="flex flex-col gap-3 border-b border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-end"
         >
-          <div className="flex-1 space-y-1.5 sm:max-w-sm">
+          <div className="flex-1 space-y-1 sm:max-w-sm">
             <Label
               htmlFor="history-batch-filter"
               className="text-xs font-medium text-muted-foreground"
             >
-              Batch identifier (exact match)
+              Filter by batch identifier (exact match)
             </Label>
             <Input
               id="history-batch-filter"
               value={batchInput}
               maxLength={120}
-              placeholder="e.g. Batch-A"
+              placeholder="e.g. Batch-A-104"
               onChange={(event) => setBatchInput(event.target.value)}
               className="h-9 bg-card"
             />
@@ -136,20 +142,17 @@ function HistoryPage() {
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="outline" className="h-9">
               <Search aria-hidden="true" />
-              Filter
+              Filter batch
             </Button>
             <Button
               type="button"
               variant="ghost"
               className="h-9"
-              onClick={() => {
-                setBatchInput("");
-                go(1, "");
-              }}
+              onClick={clearFilter}
               disabled={!filtersActive && batchInput.trim() === ""}
             >
               <FilterX aria-hidden="true" />
-              Reset
+              Clear filter
             </Button>
           </div>
         </form>
@@ -157,10 +160,10 @@ function HistoryPage() {
         {query.isPending ? (
           <InspectionTableSkeleton rows={6} />
         ) : query.isError ? (
-          <div className="p-5">
+          <div className="p-4">
             <ErrorNotice
               error={query.error}
-              title="Unable to load the inspection history"
+              title="Unable to load inspection history"
               onRetry={() => void query.refetch()}
               retrying={query.isFetching}
               extraActions={
@@ -174,37 +177,29 @@ function HistoryPage() {
           </div>
         ) : data && data.results.length === 0 ? (
           filtersActive ? (
-            <div className="flex flex-col items-center px-6 py-14 text-center">
+            <div className="flex flex-col items-center px-6 py-12 text-center">
               <SearchX className="size-8 text-muted-foreground" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium text-foreground">
+              <p className="mt-3 text-sm font-semibold text-foreground">
                 No inspections match batch &ldquo;{batchId}&rdquo;
               </p>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
                 Batch filtering uses an exact match on the saved batch identifier.
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-4"
-                onClick={() => {
-                  setBatchInput("");
-                  go(1, "");
-                }}
-              >
+              <Button type="button" variant="outline" className="mt-4" onClick={clearFilter}>
                 <FilterX aria-hidden="true" />
-                Reset filter
+                Clear batch filter
               </Button>
             </div>
           ) : (
-            <div className="flex flex-col items-center px-6 py-14 text-center">
+            <div className="flex flex-col items-center px-6 py-12 text-center">
               <ClipboardList className="size-8 text-muted-foreground" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium text-foreground">No inspections yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Inspections you upload will be listed here.
+              <p className="mt-3 text-sm font-semibold text-foreground">No inspections yet</p>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                Saved board inspections will appear here once you upload your first board.
               </p>
               <Link to="/inspections/new" className={buttonVariants({ className: "mt-4" })}>
-                <Plus aria-hidden="true" />
-                New inspection
+                <Upload aria-hidden="true" />
+                Upload your first board
               </Link>
             </div>
           )
@@ -215,9 +210,9 @@ function HistoryPage() {
         {data && data.count > 0 ? (
           <nav
             aria-label="Pagination"
-            className="flex flex-col gap-3 border-t border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <p className="text-sm text-muted-foreground" role="status">
+            <p className="text-sm tabular-nums text-muted-foreground" role="status">
               Page {page} of {totalPages} · {data.count}{" "}
               {data.count === 1 ? "inspection" : "inspections"}
             </p>
